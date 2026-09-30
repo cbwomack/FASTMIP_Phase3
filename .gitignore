@@ -216,3 +216,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# FASTMIP Phase 3 local tooling
+.venv/
+.tools/
+.cache/
+
+.claude/
+*.md
+.notes/

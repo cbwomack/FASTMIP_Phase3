@@ -1,0 +1,12 @@
+# Install with: .tools/bin/uv pip install -r requirements.txt
+# Pins match ~/research/MESMER_Overshoot, so the output files match the
+# existing files in /home/cwomack/data/processed.
+requests
+numpy
+cftime
+netCDF4==1.7.2
+pandas==2.3.2
+xarray==2025.6.1
+regionmask==0.12.1
+# Tests
+pytest
