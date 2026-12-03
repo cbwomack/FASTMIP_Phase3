@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+# Collection imports fastmip before PYTEST_CURRENT_TEST exists; keep the local .env out of every test.
+os.environ.setdefault("FASTMIP_NO_DOTENV", "1")
+
 import cftime
 import netCDF4
 import numpy as np
 import pytest
+
+from fastmip import _mesmer  # noqa: F401  (overshoot_irf on sys.path)
+
+from fastmip.esm.config import DataRoots
 
 needs_cdo = pytest.mark.skipif(shutil.which("cdo") is None, reason="cdo is not installed")
 
@@ -42,10 +50,14 @@ def write_cmip_file(
     attrs: dict[str, Any] | None = None,
     calendar: str = "365_day",
     units: str = "days since 1850-01-01",
+    grid_bounds: bool = True,
+    lat_bounds_shift: float = 0.0,
 ) -> Path:
     """Write a small CMIP-like monthly file with time bounds, lat/lon bounds and global attributes.
 
     values is a constant or a function (month index, lat2d, lon2d) -> field.
+    grid_bounds=False leaves out lat_bnds and lon_bnds (like a cmip6-ng native file); lat_bounds_shift
+    moves the latitude bounds off the cell centres, so a remap that uses them gives another field.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     lat, lon = regular_grid(nlat, nlon)
@@ -71,13 +83,16 @@ def write_cmip_file(
         t[:] = dates
         nc.createVariable("time_bnds", "f8", ("time", "bnds"))[:] = np.array(bounds)
         la = nc.createVariable("lat", "f8", ("lat",))
-        la.units, la.standard_name, la.bounds, la.axis = "degrees_north", "latitude", "lat_bnds", "Y"
+        la.units, la.standard_name, la.axis = "degrees_north", "latitude", "Y"
         la[:] = lat
-        nc.createVariable("lat_bnds", "f8", ("lat", "bnds"))[:] = np.stack([lat - dlat / 2, lat + dlat / 2], 1)
         lo_ = nc.createVariable("lon", "f8", ("lon",))
-        lo_.units, lo_.standard_name, lo_.bounds, lo_.axis = "degrees_east", "longitude", "lon_bnds", "X"
+        lo_.units, lo_.standard_name, lo_.axis = "degrees_east", "longitude", "X"
         lo_[:] = lon
-        nc.createVariable("lon_bnds", "f8", ("lon", "bnds"))[:] = np.stack([lon - dlon / 2, lon + dlon / 2], 1)
+        if grid_bounds:
+            la.bounds, lo_.bounds = "lat_bnds", "lon_bnds"
+            lat_bnds = np.clip(np.stack([lat - dlat / 2, lat + dlat / 2], 1) + lat_bounds_shift, -90, 90)
+            nc.createVariable("lat_bnds", "f8", ("lat", "bnds"))[:] = lat_bnds
+            nc.createVariable("lon_bnds", "f8", ("lon", "bnds"))[:] = np.stack([lon - dlon / 2, lon + dlon / 2], 1)
         v = nc.createVariable(variable, "f4", ("time", "lat", "lon"), fill_value=np.float32(1e20))
         v.standard_name = {"tas": "air_temperature", "pr": "precipitation_flux"}.get(variable, variable)
         v.long_name = {"tas": "Near-Surface Air Temperature", "pr": "Precipitation"}.get(variable, variable)
@@ -95,26 +110,32 @@ def write_cmip_file(
     return path
 
 
-def raw_file(root: Path, model: str = "CanESM5", exp: str = "esm-1pct-brch-1000PgC",
+def raw_file(roots: DataRoots, model: str = "CanESM5", exp: str = "esm-1pct-brch-1000PgC",
              member: str = "r1i1p2f1", variable: str = "tas", start: tuple[int, int] = (1850, 1),
              n_months: int = 24, **kwargs: Any) -> Path:
-    """Write a CMIP-named raw file into raw/{model}/{exp}/{member}/{var}/."""
+    """Write a CMIP-named raw file into {raw root}/{model}/{exp}/{member}/{var}/."""
     y0, m0 = start
     last = (y0 * 12 + m0 - 1) + n_months - 1
     y1, m1 = divmod(last, 12)
     table = "AERmon" if variable == "od550aer" else "Amon"
     name = f"{variable}_{table}_{model}_{exp}_{member}_gn_{y0:04d}{m0:02d}-{y1:04d}{m1 + 1:02d}.nc"
-    path = root / "raw" / model / exp / member / variable / name
+    path = roots.raw / model / exp / member / variable / name
     attrs = {"source_id": model, "experiment_id": exp, "variant_label": member, **kwargs.pop("attrs", {})}
     return write_cmip_file(path, variable, start, n_months, attrs=attrs, **kwargs)
 
 
 @pytest.fixture
-def data_root(tmp_path: Path) -> Path:
-    """Return an empty data directory with raw/ and processed/."""
-    (tmp_path / "raw").mkdir()
-    (tmp_path / "processed").mkdir()
-    return tmp_path
+def data_root(tmp_path: Path) -> DataRoots:
+    """Return empty raw and processed trees (two sibling directories, as the two roots of a real run)."""
+    roots = DataRoots.under(tmp_path)
+    roots.raw.mkdir()
+    roots.processed.mkdir()
+    return roots
+
+
+def roots_args(roots: DataRoots) -> list[str]:
+    """Return the command-line arguments that select the roots of a test."""
+    return ["--raw-root", str(roots.raw), "--processed-root", str(roots.processed)]
 
 
 @pytest.fixture
@@ -130,7 +151,7 @@ def tiny_regions() -> Any:
 @pytest.fixture
 def offline_regions(monkeypatch: pytest.MonkeyPatch, tiny_regions: Any) -> Any:
     """Replace the AR6 download by the tiny regions everywhere."""
-    from fastmip_esm import ensemble
+    from fastmip.esm import ensemble
 
     monkeypatch.setattr(ensemble, "default_regions", lambda: tiny_regions)
     return tiny_regions

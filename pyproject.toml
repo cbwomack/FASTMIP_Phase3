@@ -1,0 +1,54 @@
+[project]
+name = "fastmip"
+version = "0.1.0"
+description = "FASTMIP Phase 3: ESM data pipeline, idealized emulators, and the submission check"
+readme = "README.md"
+authors = [
+    { name = "Christopher B. Womack" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "cartopy==0.25.0",
+    "cftime>=1.6.6.1",
+    "ipympl==0.10.0",
+    "ipywidgets==8.1.9",
+    "matplotlib==3.10.0",
+    "netcdf4==1.7.2",
+    "numpy>=2.5.5",
+    "pandas==2.3.2",
+    "plotly>=7.2.0",
+    "regionmask==0.12.1",
+    "requests>=2.34.2",
+    "scipy==1.16.2",
+    "xarray==2025.6.1",
+]
+
+[project.urls]
+Homepage = "https://cbwomack.github.io/"
+Repository = "https://github.com/cbwomack/FASTMIP_Phase3"
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "nbconvert>=7.17.2",
+    "nbformat>=5.11.1",
+    "pytest>=9.2.0",
+]
+
+[project.scripts]
+fastmip-esm = "fastmip.esm.cli:main"
+fastmip-stage1 = "fastmip.stage1.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+filterwarnings = [
+    # netCDF4 1.7.2 (pinned to match the existing files) sets array shapes, which NumPy 2.5 deprecates.
+    "ignore:Setting the shape on a NumPy array:DeprecationWarning",
+    # xarray 2025.6.1 (pinned to match the MESMER-O environment) builds a generic NaT timedelta at import.
+    "ignore:The 'generic' unit for NumPy timedelta is deprecated:DeprecationWarning",
+]

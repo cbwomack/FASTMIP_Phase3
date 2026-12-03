@@ -1,0 +1,376 @@
+{
+  "spec_version": "1.2",
+  "status": "Final 2026-11-27. Change from 1.1: the FaIR member labels are the global attribute fair_config of every FaIR-driven file, no longer a coordinate.",
+  "variables": {
+    "tas": {
+      "units": [
+        "K"
+      ],
+      "valid_range": {
+        "K": [
+          -40.0,
+          60.0
+        ]
+      },
+      "note": "anomaly relative to the baseline of the driver file"
+    },
+    "pr": {
+      "units": [
+        "1"
+      ],
+      "valid_range": {
+        "1": [
+          -5.0,
+          5.0
+        ]
+      },
+      "required_attributes_by_units": {
+        "1": [
+          "epsilon_mm_day",
+          "log_base",
+          "reference_period"
+        ]
+      },
+      "note": "log10((pr + 0.1 mm/day) / (pr_clim + 0.1 mm/day)), relative to the emulator's own reference climatology, as in Phase 2. Regions: aggregate pr and pr_clim in mm/day first (area weights), then take the log-ratio. pr_clim: 1850-1900 for scenario runs; for idealised runs each group uses its own baseline method and states it in reference_period.",
+      "fixed_attributes": {
+        "log_base": 10,
+        "epsilon_mm_day": 0.1
+      }
+    }
+  },
+  "levels": {
+    "gridcell": [
+      "lat",
+      "lon"
+    ],
+    "regional": [
+      "region"
+    ]
+  },
+  "products": {
+    "quantiles-by-ESM": {
+      "stages": [
+        "ESM",
+        "FaIR"
+      ],
+      "variables": {
+        "{var}": [
+          "quantile",
+          "esm",
+          "year"
+        ],
+        "{var}_mean": [
+          "esm",
+          "year"
+        ],
+        "{var}_std": [
+          "esm",
+          "year"
+        ]
+      }
+    },
+    "quantiles-across-ESM": {
+      "stages": [
+        "FaIR"
+      ],
+      "variables": {
+        "{var}": [
+          "quantile",
+          "year"
+        ],
+        "{var}_mean": [
+          "year"
+        ],
+        "{var}_std": [
+          "year"
+        ]
+      }
+    },
+    "selected-realisations": {
+      "stages": [
+        "ESM",
+        "FaIR"
+      ],
+      "variables": {
+        "{var}": [
+          "esm",
+          "realisation",
+          "year"
+        ]
+      }
+    },
+    "forced": {
+      "stages": [
+        "ESM",
+        "FaIR"
+      ],
+      "variables": {
+        "{var}": [
+          "esm",
+          "year"
+        ]
+      }
+    },
+    "uncertainty": {
+      "stages": [
+        "FaIR"
+      ],
+      "variables": {}
+    }
+  },
+  "required_products": {
+    "ESM": [
+      "quantiles-by-ESM"
+    ],
+    "FaIR": [
+      "quantiles-by-ESM",
+      "quantiles-across-ESM"
+    ]
+  },
+  "quantiles": [
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.17,
+    0.33,
+    0.5,
+    0.67,
+    0.83,
+    0.9,
+    0.95,
+    0.975,
+    0.99
+  ],
+  "grid": {
+    "lat_first": -88.75,
+    "n_lat": 72,
+    "lon_first": 1.25,
+    "n_lon": 144,
+    "step": 2.5
+  },
+  "regions": [
+    "GIC",
+    "NWN",
+    "NEN",
+    "WNA",
+    "CNA",
+    "ENA",
+    "NCA",
+    "SCA",
+    "CAR",
+    "NWS",
+    "NSA",
+    "NES",
+    "SAM",
+    "SWS",
+    "SES",
+    "SSA",
+    "NEU",
+    "WCE",
+    "EEU",
+    "MED",
+    "SAH",
+    "WAF",
+    "CAF",
+    "NEAF",
+    "SEAF",
+    "WSAF",
+    "ESAF",
+    "MDG",
+    "RAR",
+    "WSB",
+    "ESB",
+    "RFE",
+    "WCA",
+    "ECA",
+    "TIB",
+    "EAS",
+    "ARP",
+    "SAS",
+    "SEA",
+    "NAU",
+    "CAU",
+    "EAU",
+    "SAU",
+    "NZ",
+    "EAN",
+    "WAN",
+    "CAR_OCEAN",
+    "MED_OCEAN",
+    "SEA_OCEAN",
+    "ARO",
+    "NPO",
+    "EPO",
+    "SPO",
+    "NAO",
+    "EAO",
+    "SAO",
+    "ARS",
+    "BOB",
+    "EIO",
+    "SIO",
+    "SOO",
+    "GLOBAL",
+    "GLOBAL_LAND",
+    "GLOBAL_OCEAN"
+  ],
+  "years": {
+    "first": 1850,
+    "last": 2300
+  },
+  "esms": [
+    "ACCESS-ESM1-5",
+    "CESM2",
+    "CNRM-ESM2-1",
+    "CanESM5",
+    "GFDL-ESM4",
+    "GISS-E2-1-G",
+    "GISS-E2-1-G-CC",
+    "GISS-E2-1-obio12",
+    "IPSL-CM6A-LR",
+    "MIROC6",
+    "MPI-ESM1-2-LR",
+    "NorESM2-LM",
+    "UKESM1-0-LL",
+    "UKESM1-2"
+  ],
+  "scenarios": {
+    "ESM": [
+      "1pctCO2-cdr",
+      "esm-1pct-brch-1000PgC",
+      "esm-1pct-brch-2000PgC",
+      "esm-1pct-brch-750PgC",
+      "esm-flat10",
+      "esm-flat10-cdr",
+      "esm-flat10-zec",
+      "esm-ssp534-over",
+      "ssp119",
+      "ssp534-over"
+    ],
+    "FaIR": [
+      "HL",
+      "ML",
+      "LN",
+      "VL",
+      "HL-CTAP",
+      "ML-CTAP",
+      "VL-CTAP"
+    ]
+  },
+  "dtype": "float32",
+  "min_realisations": 200,
+  "global_attributes": [
+    "emulator",
+    "emulator_version",
+    "author",
+    "date",
+    "n_realisations",
+    "reference_period",
+    "training_declaration"
+  ],
+  "driver_attribute": {
+    "ESM": "ESM_input_version",
+    "FaIR": "fair_input_version"
+  },
+  "stage_attributes": {
+    "FaIR": [
+      "fair_config"
+    ]
+  },
+  "fair_config_note": "Global attribute of every FaIR-driven file, by-ESM and across-ESM. Text: the FaIR member labels (ensemble_member of the driver file), comma-separated, one per realisation in realisation order. If the members differ between ESMs, one block per ESM, separated by semicolons: '<ESM>: <label>,<label>; <ESM>: <label>,...'. Each list holds at least n_realisations labels. An emulator with n_realisations = 1 gives the one member it used, or the name of the series if it is driven by a summary of the FaIR ensemble (for example 'median'). Labels contain no comma, semicolon or colon. The selected-realisations product may also carry a fair_config coordinate on its realisation axis.",
+  "path": "<model_name>/<var_name>/<scenario_name>_<ESM|FaIR>/<var>_<scenario>_<model>_<level>_<product>.nc",
+  "deterministic_emulators_note": "An emulator without internal variability sets n_realisations = 1; then the minimum does not apply.",
+  "stage3_fair_members": "No common member set and no minimum. Document the members (fair_config and fair_input_version global attributes). Use the same members and seeds for both runs of a twin pair.",
+  "mask_file": "ar6_mask_g025.nc",
+  "regions_note": "46 AR6 land regions (land cells only), 15 AR6 ocean regions (ocean cells only; CAR_OCEAN, MED_OCEAN, SEA_OCEAN are the ocean parts of the three mixed regions), GLOBAL, GLOBAL_LAND, GLOBAL_OCEAN. Land cell: Natural Earth land fraction > 1/3. Use the weights in the mask file.",
+  "missing_values_note": "No missing values up to the last driver year of each ESM and scenario (last_driver_year; ESM-driven runs differ in length). After that year the values of that ESM must be missing (NaN). FaIR-driven runs: no missing values.",
+  "last_driver_year": {
+    "source": "FASTMIP_phase3_input_ESM_GSAT_lowess21_v2026-11-09.csv",
+    "ESM": {
+      "1pctCO2-cdr": {
+        "ACCESS-ESM1-5": 2300,
+        "CESM2": 2189,
+        "CNRM-ESM2-1": 2189,
+        "CanESM5": 2290,
+        "GFDL-ESM4": 2189,
+        "NorESM2-LM": 2248,
+        "UKESM1-0-LL": 2300
+      },
+      "esm-1pct-brch-1000PgC": {
+        "ACCESS-ESM1-5": 2017,
+        "CESM2": 2066,
+        "CanESM5": 2010,
+        "GFDL-ESM4": 2112,
+        "GISS-E2-1-G-CC": 2099,
+        "MPI-ESM1-2-LR": 2099,
+        "NorESM2-LM": 2015,
+        "UKESM1-0-LL": 2245
+      },
+      "esm-1pct-brch-2000PgC": {
+        "ACCESS-ESM1-5": 2065,
+        "CanESM5": 2046
+      },
+      "esm-1pct-brch-750PgC": {
+        "ACCESS-ESM1-5": 2003,
+        "UKESM1-0-LL": 2003
+      },
+      "esm-flat10": {
+        "ACCESS-ESM1-5": 2049,
+        "CESM2": 2059,
+        "CNRM-ESM2-1": 1990,
+        "GFDL-ESM4": 2049,
+        "GISS-E2-1-obio12": 2050,
+        "MPI-ESM1-2-LR": 2150,
+        "NorESM2-LM": 2049,
+        "UKESM1-2": 2167
+      },
+      "esm-flat10-cdr": {
+        "ACCESS-ESM1-5": 2169,
+        "CESM2": 2149,
+        "CNRM-ESM2-1": 2199,
+        "GFDL-ESM4": 2169,
+        "GISS-E2-1-obio12": 2200,
+        "MPI-ESM1-2-LR": 2169,
+        "NorESM2-LM": 2169,
+        "UKESM1-2": 2170
+      },
+      "esm-flat10-zec": {
+        "ACCESS-ESM1-5": 2169,
+        "CESM2": 2149,
+        "CNRM-ESM2-1": 2199,
+        "GFDL-ESM4": 2169,
+        "GISS-E2-1-obio12": 2200,
+        "MPI-ESM1-2-LR": 2169,
+        "NorESM2-LM": 2169,
+        "UKESM1-2": 2212
+      },
+      "esm-ssp534-over": {
+        "CNRM-ESM2-1": 2100,
+        "MPI-ESM1-2-LR": 2299,
+        "NorESM2-LM": 2299,
+        "UKESM1-0-LL": 2100
+      },
+      "ssp119": {
+        "CNRM-ESM2-1": 2100,
+        "CanESM5": 2100,
+        "GFDL-ESM4": 2100,
+        "GISS-E2-1-G": 2300,
+        "IPSL-CM6A-LR": 2100,
+        "MIROC6": 2100,
+        "MPI-ESM1-2-LR": 2100,
+        "UKESM1-0-LL": 2100
+      },
+      "ssp534-over": {
+        "ACCESS-ESM1-5": 2300,
+        "CNRM-ESM2-1": 2299,
+        "CanESM5": 2300,
+        "GISS-E2-1-G": 2300,
+        "IPSL-CM6A-LR": 2300,
+        "MIROC6": 2100,
+        "NorESM2-LM": 2100,
+        "UKESM1-0-LL": 2300
+      }
+    }
+  }
+}

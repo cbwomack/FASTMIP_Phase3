@@ -8,7 +8,8 @@ from typing import Any
 import pytest
 
 from conftest import FakeResponse, solr_doc, solr_page
-from fastmip_esm import config, search
+from fastmip.esm import config, search
+from fastmip.esm.config import DataRoots
 
 T1 = "tas_Amon_CanESM5_esm-1pct-brch-1000PgC_r1i1p2f1_gn_191101-201012.nc"
 NODE = config.IndexNode("https://index.example/esg-search/search")
@@ -170,7 +171,7 @@ def test_availability_counts_members_per_variant_and_lists_gaps() -> None:
 
 def test_manifest_round_trip(tmp_path: Path) -> None:
     rows = search.dedupe([solr_doc(T1)])
-    path = search.manifest_path(tmp_path, "t")
+    path = search.manifest_path(DataRoots.under(tmp_path), "t")
     search.write_manifest(path, rows)
     back = search.read_manifest(path)
     assert back[0]["title"] == T1 and back[0]["size"] == "100" and back[0]["table_id"] == "Amon"

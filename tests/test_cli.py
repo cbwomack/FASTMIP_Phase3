@@ -13,9 +13,10 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from conftest import BRANCH, FakeServer, needs_cdo, raw_file, solr_doc, write_cmip_file
-from fastmip_esm import cli, ensemble, search
-from fastmip_esm.cdo import cdo
+from conftest import BRANCH, FakeServer, needs_cdo, raw_file, roots_args, solr_doc, write_cmip_file
+from fastmip.esm import cli, ensemble, search
+from fastmip.esm.config import DataRoots
+from fastmip.esm.cdo import cdo
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -35,7 +36,7 @@ def fake_search_all(docs_by_exp: dict[str, list[dict[str, Any]]]) -> Any:
     return search_all
 
 
-def test_search_writes_manifest_availability_and_ssp585_fill(data_root: Path, monkeypatch: pytest.MonkeyPatch,
+def test_search_writes_manifest_availability_and_ssp585_fill(data_root: DataRoots, monkeypatch: pytest.MonkeyPatch,
                                                              capsys: pytest.CaptureFixture[str]) -> None:
     def od(exp: str, span: str, member: str = "r1i1p1f1") -> dict[str, Any]:
         return solr_doc(f"od550aer_AERmon_CanESM5_{exp}_{member}_gn_{span}.nc", exp=exp, member=member,
@@ -48,13 +49,13 @@ def test_search_writes_manifest_availability_and_ssp585_fill(data_root: Path, mo
     }
     fake = fake_search_all(docs)
     monkeypatch.setattr(search, "search_all", fake)
-    assert run("search", "--data-root", str(data_root), "--models", "CanESM5") == 0
+    assert run("search", *roots_args(data_root), "--models", "CanESM5") == 0
 
     assert (["CanESM5"], ["ssp585"], ["od550aer"]) in fake.calls
-    rows = search.read_manifest(data_root / "raw/manifests/manifest_all_CanESM5.csv")
+    rows = search.read_manifest(data_root.raw / "manifests/manifest_all_CanESM5.csv")
     assert sorted((r["experiment_id"], r["variant_label"]) for r in rows) == [
         ("esm-1pct-brch-1000PgC", "r1i1p2f1"), ("ssp534-over", "r1i1p1f1"), ("ssp585", "r1i1p1f1")]
-    with open(data_root / "raw/manifests/availability_all_CanESM5.csv") as f:
+    with open(data_root.raw / "manifests/availability_all_CanESM5.csv") as f:
         table = list(csv.DictReader(f))
     assert {"model": "CanESM5", "experiment": "ssp119", "variable": "od550aer", "members": "0",
             "per_variant": ""} in table
@@ -63,7 +64,7 @@ def test_search_writes_manifest_availability_and_ssp585_fill(data_root: Path, mo
     assert "3 files, 3 runs" in out and "| CanESM5 | esm-1pct-brch-1000PgC | tas | 1 | i1p2f1:1 |" in out
 
 
-def test_search_with_explicit_ssp585_skips_the_fill_query(data_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_search_with_explicit_ssp585_skips_the_fill_query(data_root: DataRoots, monkeypatch: pytest.MonkeyPatch) -> None:
     """Regression: an explicit ssp585 was queried twice and its rows appeared twice in the manifest."""
     doc = solr_doc("od550aer_AERmon_CanESM5_ssp585_r1i1p1f1_gn_201501-210012.nc", exp="ssp585",
                    member="r1i1p1f1", variable="od550aer", table="AERmon")
@@ -71,7 +72,7 @@ def test_search_with_explicit_ssp585_skips_the_fill_query(data_root: Path, monke
                     member="r1i1p1f1", variable="od550aer", table="AERmon")
     fake = fake_search_all({"ssp585": [doc], "ssp534-over": [over]})
     monkeypatch.setattr(search, "search_all", fake)
-    assert run("search", "--data-root", str(data_root), "--scope", "aod", "--models", "CanESM5",
+    assert run("search", *roots_args(data_root), "--scope", "aod", "--models", "CanESM5",
                "--experiments", "ssp534-over", "ssp585", "--tag", "x") == 0
     assert len(fake.calls) == 1
     rows = search.read_manifest(search.manifest_path(data_root, "x"))
@@ -87,48 +88,48 @@ def _manifest(root: Path, body: bytes) -> dict[str, Any]:
     return row
 
 
-def test_download_dry_run_reports_size_and_fetches_nothing(data_root: Path,
+def test_download_dry_run_reports_size_and_fetches_nothing(data_root: DataRoots,
                                                             capsys: pytest.CaptureFixture[str]) -> None:
     _manifest(data_root, b"x" * 2_000_000)
-    assert run("download", "--data-root", str(data_root), "--tag", "t", "--dry-run") == 0
+    assert run("download", *roots_args(data_root), "--tag", "t", "--dry-run") == 0
     out = capsys.readouterr().out
     assert "1 files in manifest, 1 to fetch (0.00 GB)" in out and "1pctCO2" in out
-    assert not (data_root / "raw/CanESM5").exists()
+    assert not (data_root.raw / "CanESM5").exists()
 
 
-def test_download_skips_excluded_runs(data_root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_download_skips_excluded_runs(data_root: DataRoots, capsys: pytest.CaptureFixture[str]) -> None:
     row = _manifest(data_root, b"x" * 10)
     excluded = dict(row, source_id="MPI-ESM1-2-LR", experiment_id="historical", variant_label="r1i2000p1f1")
     search.write_manifest(search.manifest_path(data_root, "t"), [row, excluded])
-    assert run("download", "--data-root", str(data_root), "--tag", "t", "--dry-run") == 0
+    assert run("download", *roots_args(data_root), "--tag", "t", "--dry-run") == 0
     assert "1 files in manifest, 1 to fetch" in capsys.readouterr().out
 
 
-def test_download_refuses_large_download_without_approval(data_root: Path) -> None:
+def test_download_refuses_large_download_without_approval(data_root: DataRoots) -> None:
     _manifest(data_root, b"x" * 2_000_000)
-    assert run("download", "--data-root", str(data_root), "--tag", "t", "--max-gb", "0.001") == 2
-    assert not (data_root / "raw/CanESM5").exists()
+    assert run("download", *roots_args(data_root), "--tag", "t", "--max-gb", "0.001") == 2
+    assert not (data_root.raw / "CanESM5").exists()
 
 
-def test_download_fetches_with_approval(data_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_fetches_with_approval(data_root: DataRoots, monkeypatch: pytest.MonkeyPatch) -> None:
     import requests
 
     body = b"x" * 2_000_000
     row = _manifest(data_root, body)
     monkeypatch.setattr(requests, "get", FakeServer({"https://x/f.nc": body}))
-    args = ("download", "--data-root", str(data_root), "--tag", "t", "-j", "1")
+    args = ("download", *roots_args(data_root), "--tag", "t", "-j", "1")
     assert run(*args, "--max-gb", "0.001", "--allow-large") == 0
-    dest = data_root / "raw/CanESM5/1pctCO2/r1i1p2f1/tas" / row["title"]
+    dest = data_root.raw / "CanESM5/1pctCO2/r1i1p2f1/tas" / row["title"]
     assert dest.read_bytes() == body
 
 
-def test_download_returns_error_on_failure(data_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_returns_error_on_failure(data_root: DataRoots, monkeypatch: pytest.MonkeyPatch) -> None:
     import requests
 
     _manifest(data_root, b"x" * 10)
     monkeypatch.setattr(requests, "get", FakeServer({}))
-    assert run("download", "--data-root", str(data_root), "--tag", "t", "-j", "1") == 1
-    assert (data_root / "raw/manifests/failed_t.txt").exists()
+    assert run("download", *roots_args(data_root), "--tag", "t", "-j", "1") == 1
+    assert (data_root.raw / "manifests/failed_t.txt").exists()
 
 
 def _cmip6ng_annual(root: Path, member: str, value: float) -> Path:
@@ -180,63 +181,63 @@ def test_validate_methods_finds_the_method_used_by_the_reference(tmp_path: Path,
     grid = tmp_path / "g.txt"
     grid.write_text(cli.config.DEFAULT_G025)
     cdo("yearmonmean", f"-remapcon2,{grid}", str(src), str(ref))
-    data = tmp_path / "data"
-    assert run("validate", "--data-root", str(data), "--ref-root", str(ng), "--model", "CanESM5",
+    data = DataRoots.under(tmp_path / "data")
+    assert run("validate", *roots_args(data), "--ref-root", str(ng), "--model", "CanESM5",
                "--exp", "1pctCO2", "--member", "r1i1p1f1") == 0
     out = capsys.readouterr().out
     assert "best: remapcon2 + yearmonmean" in out
-    with open(data / "processed/validation/methods_tas_CanESM5_1pctCO2_r1i1p1f1.csv") as f:
+    with open(data.processed / "validation/methods_tas_CanESM5_1pctCO2_r1i1p1f1.csv") as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == 6 and float(rows[0]["max_abs_diff"]) == 0.0
 
 
 def test_validate_needs_a_run(tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
-        run("validate", "--data-root", str(tmp_path), "--model", "CanESM5")
+        run("validate", *roots_args(DataRoots.under(tmp_path)), "--model", "CanESM5")
 
 
 @needs_cdo
 @pytest.mark.parametrize("jobs", ["1", "2"])
-def test_process_cli(data_root: Path, monkeypatch: pytest.MonkeyPatch, offline_regions: Any, jobs: str) -> None:
-    monkeypatch.setattr(cli, "DEFAULT_GRID_REF", data_root / "missing.nc")
+def test_process_cli(data_root: DataRoots, monkeypatch: pytest.MonkeyPatch, offline_regions: Any, jobs: str) -> None:
+    monkeypatch.setattr(cli, "DEFAULT_GRID_REF", data_root.raw / "missing.nc")
     raw_file(data_root, exp="esm-piControl", n_months=12, values=280.0)
     raw_file(data_root, n_months=12, values=282.0, attrs=BRANCH)
     raw_file(data_root, variable="pr", n_months=12, values=1e-5)
-    args = ("process", "--data-root", str(data_root), "-j", jobs, "--regionmask-cache", str(data_root / "c"))
+    args = ("process", *roots_args(data_root), "-j", jobs, "--regionmask-cache", str(data_root.raw / "c"))
     assert run(*args, "--variables", "tas") == 0
-    anom = data_root / ("processed/ESM_anom/CanESM5/tas/ann/g025/esm-1pct-brch-1000PgC/"
+    anom = data_root.processed / ("ESM_anom/CanESM5/tas/ann/g025/esm-1pct-brch-1000PgC/"
                         "tas_ann_CanESM5_esm-1pct-brch-1000PgC_r1i1p2f1_member_anom_g025.nc")
     with xr.open_dataset(anom) as ds:
         assert float(ds["tas"].mean()) == pytest.approx(2.0, abs=1e-4)
-    assert not (data_root / "processed/ESM/CanESM5/pr").exists()
+    assert not (data_root.processed / "ESM/CanESM5/pr").exists()
     assert run(*args) == 0
-    assert (data_root / "processed/ESM/CanESM5/pr/ann/g025").exists()
+    assert (data_root.processed / "ESM/CanESM5/pr/ann/g025").exists()
 
 
 @needs_cdo
-def test_process_cli_without_runs(data_root: Path, offline_regions: Any, capsys: Any) -> None:
-    assert run("process", "--data-root", str(data_root), "--regionmask-cache", str(data_root / "c")) == 0
+def test_process_cli_without_runs(data_root: DataRoots, offline_regions: Any, capsys: Any) -> None:
+    assert run("process", *roots_args(data_root), "--regionmask-cache", str(data_root.raw / "c")) == 0
     assert "No raw runs" in capsys.readouterr().out
 
 
-def test_inspect_cli(data_root: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run("inspect", "--data-root", str(data_root)) == 0
+def test_inspect_cli(data_root: DataRoots, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run("inspect", *roots_args(data_root)) == 0
     assert "No raw runs" in capsys.readouterr().out
     raw_file(data_root, n_months=12, attrs=BRANCH)
     raw_file(data_root, exp="1pctCO2", member="r1i1p1f1", n_months=12)
-    assert run("inspect", "--data-root", str(data_root)) == 0
+    assert run("inspect", *roots_args(data_root)) == 0
     out = capsys.readouterr().out
     assert "4 physics-variant issues" in out
     assert "parent run 1pctCO2 r1i1p2f1 is not available" in out
     assert "no 1pctCO2 run with physics p2" in out and "no piControl run with physics p2" in out
     assert "no esm-piControl run with physics p2" in out
-    with open(data_root / "processed/runs.csv") as f:
+    with open(data_root.processed / "runs.csv") as f:
         rows = list(csv.DictReader(f))
     assert [r["experiment"] for r in rows] == ["1pctCO2", "esm-1pct-brch-1000PgC"]
     assert rows[1]["branch_time_in_parent"] == "22265.0"
 
 
-def test_shim_script_runs_the_cli() -> None:
-    out = subprocess.run([sys.executable, str(REPO / "esm_pipeline.py"), "--help"], cwd=REPO,
+def test_module_runs_the_cli() -> None:
+    out = subprocess.run([sys.executable, "-m", "fastmip.esm", "--help"], cwd=REPO,
                          capture_output=True, text=True, check=True).stdout
-    assert "{search,download,validate,process,flat10-search,flat10-import,inspect}" in out
+    assert "{search,download,validate,process,import-cmip6ng,flat10-search,flat10-import,flat10-annual,regions,inspect}" in out

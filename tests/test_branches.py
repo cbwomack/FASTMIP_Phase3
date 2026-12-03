@@ -6,10 +6,11 @@ import csv
 from pathlib import Path
 
 from conftest import BRANCH, raw_file
-from fastmip_esm import branches
+from fastmip.esm import branches
+from fastmip.esm.config import DataRoots
 
 
-def test_read_branch_attrs_as_strings(data_root: Path) -> None:
+def test_read_branch_attrs_as_strings(data_root: DataRoots) -> None:
     f = raw_file(data_root, n_months=12, attrs=BRANCH)
     attrs = branches.read_branch_attrs(f)
     assert attrs["parent_experiment_id"] == "1pctCO2"
@@ -18,12 +19,12 @@ def test_read_branch_attrs_as_strings(data_root: Path) -> None:
     assert attrs["branch_method"] == "standard"
 
 
-def test_missing_branch_attrs_are_empty(data_root: Path) -> None:
+def test_missing_branch_attrs_are_empty(data_root: DataRoots) -> None:
     attrs = branches.read_branch_attrs(raw_file(data_root, n_months=12))
     assert set(attrs) == set(branches.BRANCH_ATTRS) and set(attrs.values()) == {""}
 
 
-def test_inspect_runs_one_row_per_run(data_root: Path) -> None:
+def test_inspect_runs_one_row_per_run(data_root: DataRoots) -> None:
     raw_file(data_root, variable="tas", n_months=12, attrs=BRANCH)
     raw_file(data_root, variable="pr", n_months=12, attrs=BRANCH)
     raw_file(data_root, exp="piControl", member="r1i1p2f1", n_months=12)
@@ -33,7 +34,7 @@ def test_inspect_runs_one_row_per_run(data_root: Path) -> None:
     assert rows[0]["branch_time_in_parent"] == "22265.0"
 
 
-def test_inspect_runs_empty_tree(data_root: Path) -> None:
+def test_inspect_runs_empty_tree(data_root: DataRoots) -> None:
     """Regression: the draft indexed rows[0] and crashed on an empty raw tree."""
     assert branches.inspect_runs(data_root) == []
 
@@ -81,8 +82,8 @@ def test_check_physics_flags_unknown_parent_experiment() -> None:
         "CanESM5 esm-1pct-brch-750PgC r1i1p2f1: parent_experiment_id is historical, not one of 1pctCO2, esm-1pctCO2"]
 
 
-def test_processed_labels(data_root: Path) -> None:
-    d = data_root / "processed/ESM/CanESM5/tas/ann/g025/1pctCO2"
+def test_processed_labels(data_root: DataRoots) -> None:
+    d = data_root.processed / "ESM/CanESM5/tas/ann/g025/1pctCO2"
     d.mkdir(parents=True)
     (d / "tas_ann_CanESM5_1pctCO2_i1p2f1_ensmean_g025.nc").write_bytes(b"")
     (d / "tas_ann_CanESM5_1pctCO2_r3i1p1f1_member_g025.nc").write_bytes(b"")
@@ -114,7 +115,7 @@ def test_check_physics_covers_every_run_with_a_parent() -> None:
         "CanESM5 ssp119 r21i1p1f1: parent_variant_label r21i1p2f1 has another physics index"]
 
 
-def test_branch_attrs_note_flags_wrong_experiment_and_shifted_time(data_root: Path) -> None:
+def test_branch_attrs_note_flags_wrong_experiment_and_shifted_time(data_root: DataRoots) -> None:
     """flat10 archive: ACCESS-ESM1-5 files name another experiment; MPI-ESM1-2-LR files were time-shifted."""
     good = raw_file(data_root, exp="esm-flat10", member="r1i1p1f1", n_months=12,
                     attrs={"experiment_id": "esm-flat10_cdr"})

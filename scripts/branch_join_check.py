@@ -10,7 +10,7 @@ the same member, or the 1pctCO2 ensemble mean of the same variant when no such
 member exists. ACCESS-ESM1-5 branches from its true parent (1pctCO2), so its
 jumps show the size of a correct join.
 
-    .venv/bin/python scripts/branch_join_check.py [--models ...] [--out CSV]
+    uv run python scripts/branch_join_check.py [--models ...] [--out CSV]
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ import netCDF4
 import numpy as np
 import xarray as xr
 
-from fastmip_esm import config
-from fastmip_esm.ensemble import member_files, same_variant
-from fastmip_esm.naming import processed_path, split_member
+from fastmip.esm import config
+from fastmip.esm.ensemble import member_files, same_variant
+from fastmip.esm.naming import processed_path, split_member
 
 N_BRANCH = 5
 M_PARENT = 20
@@ -51,18 +51,18 @@ def jump(branch: xr.DataArray, parent: xr.DataArray) -> tuple[float, float] | No
     return float(first.mean() - expected.mean()), sigma
 
 
-def candidates(root: Path, variable: str, model: str, member: str, named: str) -> dict[str, xr.DataArray]:
+def candidates(roots: config.DataRoots, variable: str, model: str, member: str, named: str) -> dict[str, xr.DataArray]:
     """Return the candidate parent series of one branch member, by label."""
     out = {}
     variant = split_member(member)[1]
     for exp in dict.fromkeys([named, "1pctCO2"]):
         if not exp:
             continue
-        files = member_files(root, variable, model, exp)
+        files = member_files(roots, variable, model, exp)
         if member in files:
             out[f"{exp} {member}"] = global_mean(files[member], variable)
         elif exp == "1pctCO2":
-            ens = processed_path(root, variable, "ann", "g025", model, exp, variant, "ensmean")
+            ens = processed_path(roots, variable, "ann", "g025", model, exp, variant, "ensmean")
             if ens.exists():
                 out[f"{exp} {variant} ensmean"] = global_mean(ens, variable)
     return out
@@ -71,22 +71,23 @@ def candidates(root: Path, variable: str, model: str, member: str, named: str) -
 def main(argv: list[str] | None = None) -> int:
     """Print and optionally write the jump table."""
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--data-root", default=str(config.DEFAULT_DATA_ROOT))
+    p.add_argument("--raw-root", help="Raw tree (env RAW_ROOT).")
+    p.add_argument("--processed-root", help="Processed tree (env PROCESSED_ROOT).")
     p.add_argument("--models", nargs="+", default=list(config.MODELS))
     p.add_argument("--out", help="CSV file for the table.")
     args = p.parse_args(argv)
-    root = Path(args.data_root)
+    roots = config.DataRoots.from_env(args.raw_root, args.processed_root)
 
     rows = []
     for model in args.models:
         for exp in [e for e in config.SCOPES["zecmip"].experiments if e.startswith("esm-1pct-brch-")]:
             for variable in ("tas", "pr"):
-                files = member_files(root, variable, model, exp)
+                files = member_files(roots, variable, model, exp)
                 for member in [m for ms in same_variant(list(files)).values() for m in ms]:
                     with netCDF4.Dataset(files[member]) as nc:
                         named = str(getattr(nc, "parent_experiment_id", ""))
                     branch = global_mean(files[member], variable)
-                    for label, parent in candidates(root, variable, model, member, named).items():
+                    for label, parent in candidates(roots, variable, model, member, named).items():
                         result = jump(branch, parent)
                         if result is None:
                             continue

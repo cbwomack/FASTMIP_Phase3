@@ -11,9 +11,10 @@ import pytest
 import xarray as xr
 
 from conftest import BRANCH, needs_cdo, raw_file, regular_grid
-from fastmip_esm import process
-from fastmip_esm.cdo import griddes
-from fastmip_esm.naming import merged_native_path, processed_path
+from fastmip.esm import process
+from fastmip.esm.cdo import griddes
+from fastmip.esm.config import DataRoots
+from fastmip.esm.naming import merged_native_path, processed_path
 
 BRCH = "esm-1pct-brch-1000PgC"
 
@@ -43,7 +44,7 @@ def test_check_overlap(tmp_path: Path) -> None:
         process.check_overlap([a, b, c])
 
 
-def test_discover_filters(data_root: Path) -> None:
+def test_discover_filters(data_root: DataRoots) -> None:
     raw_file(data_root, n_months=12)
     raw_file(data_root, variable="pr", n_months=12)
     raw_file(data_root, model="ACCESS-ESM1-5", exp="piControl", member="r1i1p1f1", n_months=12)
@@ -53,7 +54,7 @@ def test_discover_filters(data_root: Path) -> None:
         ("ACCESS-ESM1-5", "piControl", "r1i1p1f1", "tas")]
 
 
-def test_discover_skips_excluded_runs(data_root: Path) -> None:
+def test_discover_skips_excluded_runs(data_root: DataRoots) -> None:
     raw_file(data_root, model="MPI-ESM1-2-LR", exp="historical", member="r1i2000p1f1", variable="od550aer",
              n_months=12)
     raw_file(data_root, model="MPI-ESM1-2-LR", exp="historical", member="r1i1p1f1", variable="od550aer",
@@ -72,7 +73,7 @@ def _ann(root: Path, var: str, exp: str, label: str, kind: str = "member", spati
 
 
 @needs_cdo
-def test_process_run_writes_local_layout_and_complete_years_only(data_root: Path, grid: Path,
+def test_process_run_writes_local_layout_and_complete_years_only(data_root: DataRoots, grid: Path,
                                                                   tiny_regions: Any) -> None:
     # 30 months: 1850 and 1851 complete, 1852 half; each year has 12 equal months.
     raw_file(data_root, n_months=30, attrs=BRANCH, values=lambda i, la, lo: np.full(la.shape, 280.0 + i // 12))
@@ -110,8 +111,9 @@ def test_process_run_writes_local_layout_and_complete_years_only(data_root: Path
 
 
 @needs_cdo
-def test_recipe_rebuilds_the_merged_file_and_keep_merged_stores_it(data_root: Path, grid: Path,
-                                                                    tiny_regions: Any) -> None:
+def test_recipe_rebuilds_the_merged_file_and_keep_merged_stores_it(data_root: DataRoots, grid: Path,
+                                                                    tiny_regions: Any,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     raw_file(data_root, start=(1850, 1), n_months=12, values=280.0)
     raw_file(data_root, start=(1851, 1), n_months=12, values=290.0)
     key = ("CanESM5", BRCH, "r1i1p2f1", "tas")
@@ -120,16 +122,19 @@ def test_recipe_rebuilds_the_merged_file_and_keep_merged_stores_it(data_root: Pa
         merge_step = next(p for p in ds.attrs["processing"].split("; ") if p.startswith("merged: "))
     assert _run(data_root, grid, tiny_regions, key, keep_merged=True) == "ok merged"
     kept = merged_native_path(data_root, "CanESM5", BRCH, "r1i1p2f1", "tas")
-    rebuilt = data_root / "rebuilt.nc"
+    rebuilt = data_root.processed / "rebuilt.nc"
+    import os
     import subprocess
-    subprocess.run(merge_step.removeprefix("merged: ").replace("merged.nc", str(rebuilt)).split(), check=True)
+    monkeypatch.setenv("RAW_ROOT", str(data_root.raw))  # the recipe names raw files as $RAW_ROOT/...
+    command = os.path.expandvars(merge_step.removeprefix("merged: ").replace("merged.nc", str(rebuilt)))
+    subprocess.run(command.split(), check=True)
     with xr.open_dataset(kept) as a, xr.open_dataset(rebuilt) as b:
         assert a["tas"].equals(b["tas"]) and a.sizes["time"] == 24
     assert _run(data_root, grid, tiny_regions, key, keep_merged=True) == "cached"
 
 
 @needs_cdo
-def test_untrusted_branch_attributes_are_replaced_by_a_note(data_root: Path, grid: Path, tiny_regions: Any) -> None:
+def test_untrusted_branch_attributes_are_replaced_by_a_note(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
     """Regression: ACCESS-ESM1-5 flat10 files carry the branch attributes of esm-1pct-brch-2000PgC."""
     raw_file(data_root, model="ACCESS-ESM1-5", exp="esm-flat10-zec", member="r1i1p1f2", n_months=12,
              attrs={**BRANCH, "experiment_id": "esm-1pct-brch-2000PgC"})
@@ -141,7 +146,7 @@ def test_untrusted_branch_attributes_are_replaced_by_a_note(data_root: Path, gri
 
 
 @needs_cdo
-def test_partial_first_year_is_dropped(data_root: Path, grid: Path, tiny_regions: Any) -> None:
+def test_partial_first_year_is_dropped(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
     raw_file(data_root, start=(1850, 7), n_months=30)
     status = _run(data_root, grid, tiny_regions, ("CanESM5", BRCH, "r1i1p2f1", "tas"))
     assert status == "ok mon ann 1851-1852"
@@ -149,7 +154,7 @@ def test_partial_first_year_is_dropped(data_root: Path, grid: Path, tiny_regions
 
 @needs_cdo
 @pytest.mark.parametrize("remap", ["remapcon", "remapcon2"])
-def test_regridding_preserves_area_weighted_global_mean(data_root: Path, grid: Path, tiny_regions: Any,
+def test_regridding_preserves_area_weighted_global_mean(data_root: DataRoots, grid: Path, tiny_regions: Any,
                                                         remap: str) -> None:
     nlat, nlon = 25, 50  # 7.2 degree cells, not aligned with the 2.5 degree target
 
@@ -174,7 +179,7 @@ def test_regridding_preserves_area_weighted_global_mean(data_root: Path, grid: P
 
 
 @needs_cdo
-def test_several_raw_files_merge_in_time(data_root: Path, grid: Path, tiny_regions: Any) -> None:
+def test_several_raw_files_merge_in_time(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
     raw_file(data_root, start=(1850, 1), n_months=12, values=280.0)
     raw_file(data_root, start=(1851, 1), n_months=12, values=290.0)
     assert _run(data_root, grid, tiny_regions, ("CanESM5", BRCH, "r1i1p2f1", "tas")) == "ok mon ann 1850-1851"
@@ -183,7 +188,7 @@ def test_several_raw_files_merge_in_time(data_root: Path, grid: Path, tiny_regio
 
 
 @needs_cdo
-def test_overlapping_raw_files_fail_with_clear_message(data_root: Path, grid: Path, tiny_regions: Any) -> None:
+def test_overlapping_raw_files_fail_with_clear_message(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
     """Regression: overlapping files made `cdo mergetime` fail without saying why."""
     raw_file(data_root, start=(1850, 1), n_months=24)
     raw_file(data_root, start=(1851, 1), n_months=12)
@@ -194,8 +199,8 @@ def test_overlapping_raw_files_fail_with_clear_message(data_root: Path, grid: Pa
 
 
 @needs_cdo
-def test_files_from_other_producers_are_never_replaced(data_root: Path, grid: Path, tiny_regions: Any) -> None:
-    """Regression: --overwrite replaced the cmip6-ng-derived files of MESMER_Overshoot."""
+def test_files_from_other_producers_are_never_replaced(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
+    """Regression: --overwrite replaced the cmip6-ng-derived files of the MESMER-O preprocessing."""
     raw_file(data_root, n_months=12)
     key = ("CanESM5", BRCH, "r1i1p2f1", "tas")
     foreign = {}
@@ -212,7 +217,7 @@ def test_files_from_other_producers_are_never_replaced(data_root: Path, grid: Pa
 
 
 @needs_cdo
-def test_overwrite_replaces_own_files_only(data_root: Path, grid: Path, tiny_regions: Any) -> None:
+def test_overwrite_replaces_own_files_only(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
     raw_file(data_root, n_months=12)
     key = ("CanESM5", BRCH, "r1i1p2f1", "tas")
     assert _run(data_root, grid, tiny_regions, key) == "ok mon ann 1850-1850"
@@ -224,7 +229,7 @@ def test_overwrite_replaces_own_files_only(data_root: Path, grid: Path, tiny_reg
 
 
 @needs_cdo
-def test_process_all_ensembles_and_tas_only_anomalies(data_root: Path, grid: Path, tiny_regions: Any) -> None:
+def test_process_all_ensembles_and_tas_only_anomalies(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
     for var in ("tas", "pr"):
         raw_file(data_root, exp="piControl", variable=var, n_months=24, values=280.0)
         raw_file(data_root, exp="esm-piControl", variable=var, n_months=24, values=279.0)
@@ -262,12 +267,48 @@ def test_process_all_ensembles_and_tas_only_anomalies(data_root: Path, grid: Pat
     assert _ann(data_root, "tas", "1pctCO2", "i1p2f1", "ensmean", "AR6", anomaly=True).exists()
     assert not _ann(data_root, "tas", "piControl", "i1p2f1", "ensmean", anomaly=True).exists()
     # pr and od550aer stay absolute.
-    anom_vars = {p.parts[-5] for p in (data_root / "processed" / "ESM_anom").rglob("*.nc")}
+    anom_vars = {p.parts[-5] for p in (data_root.processed / "ESM_anom").rglob("*.nc")}
     assert anom_vars == {"tas"}
 
 
 @needs_cdo
-def test_files_from_outside_esgf_are_processed(data_root: Path, grid: Path, tiny_regions: Any) -> None:
+def test_short_reference_period_skips_only_that_run(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
+    """A historical file without all of 1850-1900 logs a skip; the other anomaly files still appear."""
+    raw_file(data_root, exp="historical", member="r1i1p1f1", n_months=24, values=284.0)
+    raw_file(data_root, exp="ssp119", member="r1i1p1f1", n_months=24, values=286.0)
+    raw_file(data_root, exp="piControl", member="r1i1p1f1", n_months=24, values=280.0)
+    raw_file(data_root, exp="1pctCO2", member="r1i1p1f1", n_months=24, values=281.0)
+    logs: list[str] = []
+    process.process_all(data_root, process.discover(data_root), grid, regions=tiny_regions, log=logs.append)
+    assert any("anomaly tas CanESM5 ssp119" in line and "skipped" in line and "of the 51 years" in line for line in logs)
+    assert not _ann(data_root, "tas", "ssp119", "r1i1p1f1", anomaly=True).exists()
+    assert _ann(data_root, "tas", "1pctCO2", "r1i1p1f1", anomaly=True).exists()
+
+
+@needs_cdo
+def test_import_annual_writes_member_ensemble_and_anomaly(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
+    """GISS and UKESM1.2 flat10 enter as annual-only files and need a control for the anomaly."""
+    raw_file(data_root, model="M-X", exp="esm-piControl", member="r1i1p1f1", n_months=24, values=280.0)
+    process.process_all(data_root, process.discover(data_root), grid, regions=tiny_regions, log=lambda line: None)
+    rel = "_sources/flat10/M_X/Flat10/tas_Ayr.nc"
+    path = data_root.raw / rel
+    path.parent.mkdir(parents=True)
+    lat, lon = regular_grid(4, 8)
+    xr.Dataset({"tas": (("year", "lat", "lon"), np.full((3, 4, 8), 282.0, dtype="float32"))},
+               coords={"year": [1850.0, 1851.0, 1852.0], "lat": lat, "lon": lon}).to_netcdf(path)
+    rows = [{"source_id": "M-X", "experiment_id": "esm-flat10", "variant_label": "r1i1p1f1", "variable_id": "tas",
+             "table_id": "Ayr", "dest": rel}]
+    logs: list[str] = []
+    written = process.import_annual(data_root, rows, grid, regions=tiny_regions, log=logs.append)
+    assert len(written) == 2 and any("written from annual file (1850-1852)" in line for line in logs)
+    ens = _ann(data_root, "tas", "esm-flat10", "i1p1f1", "ensmean", model="M-X", anomaly=True)
+    with xr.open_dataset(ens) as ds:
+        assert ds["year"].values.tolist() == [1850, 1851, 1852] and float(ds["tas"].mean()) == pytest.approx(2.0, abs=1e-4)
+    assert not (data_root.raw / "M-X" / "esm-flat10").exists()
+
+
+@needs_cdo
+def test_files_from_outside_esgf_are_processed(data_root: DataRoots, grid: Path, tiny_regions: Any) -> None:
     """flat10MIP files placed in raw/ need no search or download step."""
     raw_file(data_root, model="UKESM1-0-LL", exp="esm-flat10", member="r1i1p1f2", n_months=12)
     logs: list[str] = []
@@ -277,3 +318,22 @@ def test_files_from_outside_esgf_are_processed(data_root: Path, grid: Path, tiny
     assert _ann(data_root, "tas", "esm-flat10", "r1i1p1f2", model="UKESM1-0-LL").exists()
     # flat10 anomalies need esm-piControl; this tree has none, so they are skipped and logged.
     assert any("No esm-piControl i1p1f2 baseline" in line for line in logs)
+
+
+def test_complete_runs_skip_partial_downloads(data_root: DataRoots) -> None:
+    """A run with a missing file of its manifest is incomplete and does not enter the processing."""
+    a = raw_file(data_root, exp="hist-GHG", member="r1i1p1f1", n_months=12)
+    b = raw_file(data_root, exp="hist-GHG", member="r1i1p1f1", start=(1851, 1), n_months=12)
+    c = raw_file(data_root, exp="hist-GHG", member="r2i1p1f1", n_months=12)
+
+    def row(path: Path, member: str, size: int | None = None) -> dict[str, str]:
+        return {"source_id": "CanESM5", "experiment_id": "hist-GHG", "variant_label": member, "variable_id": "tas",
+                "title": path.name, "size": str(size if size is not None else path.stat().st_size), "dest": "",
+                "urls": "", "checksum": "", "checksum_type": ""}
+
+    missing = c.with_name(c.name.replace("185001-185012", "185101-185112"))
+    rows = [row(a, "r1i1p1f1"), row(b, "r1i1p1f1"), row(c, "r2i1p1f1"), row(missing, "r2i1p1f1", 1000)]
+    complete, partial = process.complete_runs(data_root, rows)
+    assert complete == {("CanESM5", "hist-GHG", "r1i1p1f1", "tas")}
+    assert partial == {("CanESM5", "hist-GHG", "r2i1p1f1", "tas")}
+    assert list(process.discover(data_root, only=complete)) == [("CanESM5", "hist-GHG", "r1i1p1f1", "tas")]

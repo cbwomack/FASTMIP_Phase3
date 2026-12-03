@@ -222,6 +222,50 @@ __marimo__/
 .tools/
 .cache/
 
+# Agents & Foundry Ops
 .claude/
+.agents/
+.codex/
+ops/
+cockpit/
+sessions/
+CLAUDE.md
+GEMINI.md
+AGENTS.md
 *.md
-.notes/
+notes/
+session_summaries/
+results/
+docs/
+TODO.md
+RESEARCH.md
+SOFTWARE.md
+DECISIONS.md
+# The group kit README is shipped to the groups; the top-level README is the public entry point
+!group_kit/README.md
+!/README.md
+
+# Empty placeholder files and folders that the Claude sandbox creates in the repository root
+/.bash_profile
+/.bashrc
+/.zprofile
+/.zshrc
+/.profile
+/.gitconfig
+/.gitmodules
+/.ripgreprc
+/.mcp.json
+/.idea
+/.vscode
+/home/
+
+# Archived files (kept on disk, not in git)
+_superseded/
+
+# Figures: generated output is not tracked. Tracked: the scripts, the fonts, and manuscript figures.
+figures/*
+!figures/scripts/
+!figures/manuscript/
+!figures/assets/
+figures/assets/*
+!figures/assets/fonts/

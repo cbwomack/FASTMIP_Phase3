@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+{{HEAD}}
+</head>
+<body>
+<header id="bar">
+  <div id="controls"></div>
+  <div id="tools">
+    <button id="back" type="button" title="Return to the page you came from, as you left it">&larr; Back</button>
+    <a id="to-map" href="index.html">All figures</a>
+    <select id="recent" aria-label="Recently viewed figures" hidden></select>
+    <button id="theme" type="button" title="Switch between dark and light">Light theme</button>
+    <button id="png" type="button" title="Save this view as PNG, 1920 x 1080">Save PNG</button>
+    <button id="svg" type="button" title="Save this view as SVG">Save SVG</button>
+  </div>
+</header>
+<main id="fit"><div id="stage"><div id="plot"></div></div></main>
+<footer id="caption"><p>{{CAPTION}}</p><p class="source">{{SOURCE}}</p></footer>
+<script id="spec" type="application/json">{{DATA}}</script>
+{{TAIL}}
+</body>
+</html>
