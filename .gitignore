@@ -261,6 +261,7 @@ DECISIONS.md
 
 # Archived files (kept on disk, not in git)
 _superseded/
+fastmip_input_samples/
 
 # Figures: generated output is not tracked. Tracked: the scripts, the fonts, and manuscript figures.
 figures/*
